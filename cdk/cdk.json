@@ -1,0 +1,36 @@
+{
+  "app": "npx ts-node --prefer-ts-exts bin/app.ts",
+  "watch": {
+    "include": [
+      "**"
+    ],
+    "exclude": [
+      "README.md",
+      "cdk*.json",
+      "**/*.d.ts",
+      "**/*.js",
+      "tsconfig.json",
+      "package*.json",
+      "node_modules",
+      "test"
+    ]
+  },
+  "context": {
+    "awsRegion": "us-east-1",
+    "allowDestroy": true,
+    "githubOrg": "Cognition-Partner-Workshops",
+    "githubRepo": "hosting-client-timesheet-app",
+    "environment": "production",
+    "instanceType": "t3.micro",
+    "ecrRepositoryUrl": "",
+    "ecrRepositoryArn": "",
+    "appPort": 3001,
+    "appName": "client-timesheet-app",
+    "frontendDomain": "",
+    "lambdaMemorySize": 256,
+    "lambdaTimeout": 30,
+    "enableSonarqube": true,
+    "sonarqubeCpu": 512,
+    "sonarqubeMemory": 2048
+  }
+}
