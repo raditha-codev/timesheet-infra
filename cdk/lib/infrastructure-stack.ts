@@ -23,6 +23,14 @@ export class InfrastructureStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: InfrastructureStackProps = {}) {
     super(scope, id, props);
 
+    const hasEcrUrl = Boolean(props.ecrRepositoryUrl);
+    const hasEcrArn = Boolean(props.ecrRepositoryArn);
+    if (hasEcrUrl !== hasEcrArn) {
+      throw new Error(
+        'InfrastructureStack requires both "ecrRepositoryUrl" and "ecrRepositoryArn" when overriding either.',
+      );
+    }
+
     const awsRegion = props.awsRegion ?? 'us-east-1';
     const environment = props.environment ?? 'production';
     const instanceType = props.instanceType ?? 't3.micro';
