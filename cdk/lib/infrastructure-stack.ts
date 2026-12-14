@@ -7,11 +7,12 @@ export interface InfrastructureStackProps extends cdk.StackProps {
   readonly awsRegion?: string;
   readonly environment?: string;
   readonly instanceType?: string;
-  readonly ecrRepositoryUrl: string;
-  readonly ecrRepositoryArn: string;
+  readonly ecrRepositoryUrl?: string;
+  readonly ecrRepositoryArn?: string;
   readonly appPort?: number;
   readonly vpcId?: string;
   readonly subnetIds?: string[];
+  readonly availabilityZones?: string[];
 }
 
 export class InfrastructureStack extends cdk.Stack {
@@ -19,20 +20,19 @@ export class InfrastructureStack extends cdk.Stack {
   public readonly instance: ec2.Instance;
   public readonly eip: ec2.CfnEIP;
 
-  constructor(scope: Construct, id: string, props: InfrastructureStackProps) {
+  constructor(scope: Construct, id: string, props: InfrastructureStackProps = {}) {
     super(scope, id, props);
-
-    if (!props.ecrRepositoryUrl) {
-      throw new Error('InfrastructureStack requires "ecrRepositoryUrl" (set in cdk.json context or pass -c ecrRepositoryUrl=...).');
-    }
-    if (!props.ecrRepositoryArn) {
-      throw new Error('InfrastructureStack requires "ecrRepositoryArn" (set in cdk.json context or pass -c ecrRepositoryArn=...).');
-    }
 
     const awsRegion = props.awsRegion ?? 'us-east-1';
     const environment = props.environment ?? 'production';
     const instanceType = props.instanceType ?? 't3.micro';
     const appPort = props.appPort ?? 3001;
+    const ecrRepositoryUrl =
+      props.ecrRepositoryUrl ||
+      `${this.account}.dkr.ecr.${this.region}.${this.urlSuffix}/client-timesheet-app`;
+    const ecrRepositoryArn =
+      props.ecrRepositoryArn ||
+      `arn:${this.partition}:ecr:${this.region}:${this.account}:repository/client-timesheet-app`;
 
     cdk.Tags.of(this).add('Environment', environment);
     cdk.Tags.of(this).add('Project', 'client-timesheet-app');
@@ -72,7 +72,7 @@ export class InfrastructureStack extends cdk.Stack {
                 'ecr:GetDownloadUrlForLayer',
                 'ecr:BatchGetImage',
               ],
-              resources: [props.ecrRepositoryArn],
+              resources: [ecrRepositoryArn],
             }),
           ],
         }),
@@ -122,7 +122,7 @@ cat > /opt/app/deploy.sh << 'DEPLOY_SCRIPT'
 set -e
 
 AWS_REGION="${awsRegion}"
-ECR_REPOSITORY="${props.ecrRepositoryUrl}"
+ECR_REPOSITORY="${ecrRepositoryUrl}"
 APP_PORT="${appPort}"
 
 echo "Logging into ECR..."
