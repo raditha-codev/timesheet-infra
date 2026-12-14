@@ -37,7 +37,12 @@ export class InfrastructureStack extends cdk.Stack {
     cdk.Tags.of(this).add('Environment', environment);
     cdk.Tags.of(this).add('Project', 'client-timesheet-app');
 
-    const vpc = this.resolveDefaultVpc(awsRegion, props.vpcId, props.subnetIds);
+    const { vpc, omitInstanceAz } = this.resolveDefaultVpc(
+      awsRegion,
+      props.vpcId,
+      props.subnetIds,
+      props.availabilityZones,
+    );
 
     this.securityGroup = new ec2.SecurityGroup(this, 'AppSecurityGroup', {
       vpc,
@@ -196,6 +201,10 @@ echo "User data script completed successfully!"
       ],
       userData: ec2.UserData.custom(userDataScript),
     });
+    if (omitInstanceAz) {
+      const cfnInstance = this.instance.node.defaultChild as ec2.CfnInstance;
+      cfnInstance.addPropertyDeletionOverride('AvailabilityZone');
+    }
     cdk.Tags.of(this.instance).add('Name', 'client-timesheet-app');
 
     this.eip = new ec2.CfnEIP(this, 'AppEip', {
@@ -234,18 +243,46 @@ echo "User data script completed successfully!"
     });
   }
 
-  private resolveDefaultVpc(awsRegion: string, vpcId?: string, subnetIds?: string[]): ec2.IVpc {
+  private resolveDefaultVpc(
+    awsRegion: string,
+    vpcId?: string,
+    subnetIds?: string[],
+    availabilityZones?: string[],
+  ): { vpc: ec2.IVpc; omitInstanceAz: boolean } {
     if (vpcId) {
-      const resolvedSubnets = subnetIds && subnetIds.length > 0 ? subnetIds : ['subnet-default-a'];
-      return ec2.Vpc.fromVpcAttributes(this, 'DefaultVpc', {
-        vpcId,
-        availabilityZones: resolvedSubnets.map((_, idx) => `${awsRegion}${String.fromCharCode(97 + idx)}`),
-        publicSubnetIds: resolvedSubnets,
-      });
+      if (!subnetIds || subnetIds.length === 0) {
+        if (!cdk.Token.isUnresolved(this.account)) {
+          return {
+            vpc: ec2.Vpc.fromLookup(this, 'DefaultVpc', { vpcId }),
+            omitInstanceAz: false,
+          };
+        }
+        throw new Error(
+          'InfrastructureStack requires "subnetIds" when "vpcId" is specified without AWS account lookup.',
+        );
+      }
+
+      const hasExplicitAzs =
+        availabilityZones !== undefined && availabilityZones.length === subnetIds.length;
+      const azs = hasExplicitAzs
+        ? availabilityZones
+        : subnetIds.map((_, idx) => `${awsRegion}${String.fromCharCode(97 + idx)}`);
+
+      return {
+        vpc: ec2.Vpc.fromVpcAttributes(this, 'DefaultVpc', {
+          vpcId,
+          availabilityZones: azs,
+          publicSubnetIds: subnetIds,
+        }),
+        omitInstanceAz: !hasExplicitAzs,
+      };
     }
 
     if (!cdk.Token.isUnresolved(this.account)) {
-      return ec2.Vpc.fromLookup(this, 'DefaultVpc', { isDefault: true });
+      return {
+        vpc: ec2.Vpc.fromLookup(this, 'DefaultVpc', { isDefault: true }),
+        omitInstanceAz: false,
+      };
     }
 
     const defaultVpcId = new cdk.CfnParameter(this, 'DefaultVpcId', {
@@ -257,10 +294,13 @@ echo "User data script completed successfully!"
       description: 'Default public subnet ID (used when synthesizing without AWS account lookup)',
     });
 
-    return ec2.Vpc.fromVpcAttributes(this, 'DefaultVpc', {
-      vpcId: defaultVpcId.valueAsString,
-      availabilityZones: [`${awsRegion}a`],
-      publicSubnetIds: [defaultSubnetId.valueAsString],
-    });
+    return {
+      vpc: ec2.Vpc.fromVpcAttributes(this, 'DefaultVpc', {
+        vpcId: defaultVpcId.valueAsString,
+        availabilityZones: [`${awsRegion}a`],
+        publicSubnetIds: [defaultSubnetId.valueAsString],
+      }),
+      omitInstanceAz: true,
+    };
   }
 }

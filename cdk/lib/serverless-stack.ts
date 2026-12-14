@@ -24,6 +24,7 @@ export interface ServerlessStackProps extends cdk.StackProps {
   readonly sonarqubeMemory?: number;
   readonly vpcId?: string;
   readonly subnetIds?: string[];
+  readonly availabilityZones?: string[];
 }
 
 export class ServerlessStack extends cdk.Stack {
@@ -242,7 +243,12 @@ export class ServerlessStack extends cdk.Stack {
     let sonarqubeService: ecs.FargateService | undefined;
 
     if (enableSonarqube) {
-      const vpc = this.resolveDefaultVpc(awsRegion, props.vpcId, props.subnetIds);
+      const vpc = this.resolveDefaultVpc(
+        awsRegion,
+        props.vpcId,
+        props.subnetIds,
+        props.availabilityZones,
+      );
       const sonarqubeSubnets = vpc.publicSubnets.slice(0, 2);
 
       const sonarqubeSg = new ec2.SecurityGroup(this, 'SonarqubeSecurityGroup', {
@@ -432,14 +438,31 @@ export class ServerlessStack extends cdk.Stack {
     });
   }
 
-  private resolveDefaultVpc(awsRegion: string, vpcId?: string, subnetIds?: string[]): ec2.IVpc {
+  private resolveDefaultVpc(
+    awsRegion: string,
+    vpcId?: string,
+    subnetIds?: string[],
+    availabilityZones?: string[],
+  ): ec2.IVpc {
     if (vpcId) {
-      const resolvedSubnets =
-        subnetIds && subnetIds.length > 0 ? subnetIds : ['subnet-default-a', 'subnet-default-b'];
+      if (!subnetIds || subnetIds.length === 0) {
+        if (!cdk.Token.isUnresolved(this.account)) {
+          return ec2.Vpc.fromLookup(this, 'DefaultVpc', { vpcId });
+        }
+        throw new Error(
+          'ServerlessStack requires "subnetIds" when "vpcId" is specified without AWS account lookup.',
+        );
+      }
+
+      const azs =
+        availabilityZones && availabilityZones.length === subnetIds.length
+          ? availabilityZones
+          : subnetIds.map((_, idx) => `${awsRegion}${String.fromCharCode(97 + idx)}`);
+
       return ec2.Vpc.fromVpcAttributes(this, 'DefaultVpc', {
         vpcId,
-        availabilityZones: resolvedSubnets.map((_, idx) => `${awsRegion}${String.fromCharCode(97 + idx)}`),
-        publicSubnetIds: resolvedSubnets,
+        availabilityZones: azs,
+        publicSubnetIds: subnetIds,
       });
     }
 

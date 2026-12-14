@@ -66,6 +66,15 @@ const subnetIds = Array.isArray(subnetIdsRaw)
   : typeof subnetIdsRaw === 'string' && subnetIdsRaw.length > 0
     ? subnetIdsRaw.split(',').map((s) => s.trim())
     : undefined;
+const availabilityZonesRaw = app.node.tryGetContext('availabilityZones') as
+  | string
+  | string[]
+  | undefined;
+const availabilityZones = Array.isArray(availabilityZonesRaw)
+  ? availabilityZonesRaw
+  : typeof availabilityZonesRaw === 'string' && availabilityZonesRaw.length > 0
+    ? availabilityZonesRaw.split(',').map((s) => s.trim())
+    : undefined;
 
 new BootstrapStack(app, 'BootstrapStack', {
   env,
@@ -85,6 +94,7 @@ new InfrastructureStack(app, 'InfrastructureStack', {
   appPort,
   vpcId,
   subnetIds,
+  availabilityZones,
 });
 
 new ServerlessStack(app, 'ServerlessStack', {
@@ -100,4 +110,5 @@ new ServerlessStack(app, 'ServerlessStack', {
   sonarqubeMemory,
   vpcId,
   subnetIds,
+  availabilityZones,
 });
