@@ -249,7 +249,16 @@ export class ServerlessStack extends cdk.Stack {
         props.subnetIds,
         props.availabilityZones,
       );
-      const sonarqubeSubnets = vpc.publicSubnets.slice(0, 2);
+      const seenAzs = new Set<string>();
+      const sonarqubeSubnets = vpc.publicSubnets
+        .filter((subnet) => {
+          if (seenAzs.has(subnet.availabilityZone)) {
+            return false;
+          }
+          seenAzs.add(subnet.availabilityZone);
+          return true;
+        })
+        .slice(0, 2);
 
       const sonarqubeSg = new ec2.SecurityGroup(this, 'SonarqubeSecurityGroup', {
         vpc,
